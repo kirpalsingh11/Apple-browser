@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0a0a14">
+    <title>WebFreedom Browser</title>
+    <style>
+        :root {
+            --bg: #0a0a14; --surface: #12121f; --accent: #7c3aed;
+            --text: #e8e8e8; --dim: #666; --border: #1e1e30;
+            --url-bg: #08080f; --success: #10b981; --warning: #f59e0b;
+            --extension-purple: #a855f7; --extension-green: #10b981;
+            --extension-blue: #3b82f6; --extension-orange: #f97316;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg); color: var(--text);
+            font-family: -apple-system, 'Segoe UI', sans-serif;
+            height: 100vh; display: flex; flex-direction: column;
+            overflow: hidden; user-select: none; -webkit-user-select: none;
+        }
+
+        /* URL BAR */
+        #toolbar {
+            background: var(--surface); border-bottom: 1px solid var(--border);
+            padding: 8px; display: flex; gap: 8px; align-items: center;
+            flex-shrink: 0;
+        }
+        #urlInput {
+            flex: 1; padding: 10px 14px; background: var(--url-bg);
+            border: 2px solid var(--border); border-radius: 10px;
+            color: var(--text); font-size: 14px; outline: none;
+            transition: border-color 0.2s;
+        }
+        #urlInput:focus { border-color: var(--accent); }
+        #urlInput::placeholder { color: #444; }
+        .toolbar-btn {
+            width: 36px; height: 36px; background: var(--surface);
+            border: 1px solid var(--border); border-radius: 10px;
+            color: var(--text); font-size: 16px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.15s; flex-shrink: 0;
+        }
+        .toolbar-btn:active { background: var(--accent); transform: scale(0.95); }
+        .toolbar-btn.active { background: var(--accent); border-color: var(--accent); }
+
+        /* TABS */
+        #tabBar {
+            display: flex; background: var(--surface); overflow-x: auto;
+            border-bottom: 1px solid var(--border); flex-shrink: 0;
+            scrollbar-width: none; -ms-overflow-style: none;
+        }
+        #tabBar::-webkit-scrollbar { display: none; }
+        .tab {
+            padding: 8px 12px; white-space: nowrap; cursor: pointer;
+            border-right: 1px solid var(--border); font-size: 11px;
+            color: var(--dim); min-width: 80px; text-align: center;
+            transition: all 0.15s; position: relative; max-width: 120px;
+            overflow: hidden; text-overflow: ellipsis;
+        }
+        .tab.active { color: var(--text); background: var(--bg); font-weight: 600; }
+        .tab.active::after {
+            content: ''; position: absolute; bottom: 0; left: 10%; right: 10%;
+            height: 2px; background: var(--accent); border-radius: 2px;
+        }
+        .tab-close {
+            margin-left: 6px; color: var(--dim); font-weight: bold;
+            font-size: 14px; vertical-align: middle;
+        }
+        .tab-close:hover { color: #ef4444; }
+
+        /* CONTENT */
+        #contentArea { flex: 1; position: relative; overflow: hidden; }
+        iframe {
+            width: 100%; height: 100%; border: none; background: #fff;
+            position: absolute; top: 0; left: 0;
+        }
+        iframe.hidden { display: none; }
+
+        /* EXTENSIONS PANEL */
+        #extensionsPanel {
+            position: fixed; top: 0; right: -320px; width: 300px; height: 100%;
+            background: var(--surface); border-left: 1px solid var(--border);
+            z-index: 1000; transition: right 0.3s; padding: 16px;
+            overflow-y: auto; box-shadow: -4px 0 20px rgba(0,0,0,0.5);
+        }
+        #extensionsPanel.open { right: 0; }
+        #extOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); z-index: 999; display: none;
+        }
+        #extOverlay.open { display: block; }
+
+        .ext-card {
+            background: var(--bg); border: 1px solid var(--border);
+            border-radius: 10px; padding: 12px; margin-bottom: 10px;
+        }
+        .ext-card h3 { font-size: 14px; margin-bottom: 4px; }
+        .ext-card p { font-size: 11px; color: var(--dim); margin-bottom: 8px; }
+        .ext-toggle {
+            display: flex; align-items: center; gap: 8px; font-size: 12px;
+            cursor: pointer;
+        }
+        .toggle-switch {
+            width: 40px; height: 22px; background: var(--border);
+            border-radius: 11px; position: relative; transition: background 0.2s;
+        }
+        .toggle-switch.on { background: var(--accent); }
+        .toggle-switch::after {
+            content: ''; position: absolute; top: 2px; left: 2px;
+            width: 18px; height: 18px; background: white;
+            border-radius: 50%; transition: left 0.2s;
+        }
+        .toggle-switch.on::after { left: 20px; }
+
+        /* BOTTOM BAR */
+        #bottomBar {
+            display: flex; justify-content: space-around;
+            background: var(--surface); border-top: 1px solid var(--border);
+            padding: 8px; flex-shrink: 0;
+        }
+        .bottom-btn {
+            background: none; border: none; color: var(--dim);
+            font-size: 20px; padding: 8px 16px; cursor: pointer;
+            transition: color 0.15s;
+        }
+        .bottom-btn:active { color: var(--accent); }
+
+        /* LOADING BAR */
+        #loadingBar {
+            height: 2px; background: var(--accent); width: 0%;
+            transition: width 0.3s; position: absolute; top: 0; left: 0;
+            z-index: 10; border-radius: 1px;
+        }
+
+        /* NOTIFICATION */
+        .notification {
+            position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+            background: var(--success); color: #000; padding: 8px 20px;
+            border-radius: 20px; font-size: 12px; font-weight: 600;
+            z-index: 1100; animation: fadeUp 0.3s ease;
+        }
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateX(-50%) translateY(10px); }
+            to { opacity: 1; transform: translateX(-50%) translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- TOOLBAR -->
+    <div id="toolbar">
+        <button class="toolbar-btn" onclick="goBack()" title="Back">◀</button>
+        <button class="toolbar-btn" onclick="goForward()" title="Forward">▶</button>
+        <input type="text" id="urlInput" placeholder="Search or enter URL" autocomplete="off" autocorrect="off" autocapitalize="none">
+        <button class="toolbar-btn" onclick="navigateToUrl()" title="Go">→</button>
+        <button class="toolbar-btn" id="extBtn" onclick="toggleExtensions()" title="Extensions">🧩</button>
+    </div>
+
+    <!-- TABS -->
+    <div id="tabBar">
+        <div class="tab active" data-tab="0" onclick="switchTab(0)">
+            New Tab
+        </div>
+    </div>
+
+    <!-- CONTENT -->
+    <div id="contentArea">
+        <div id="loadingBar"></div>
+        <iframe id="frame0" src="about:blank" sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-top-navigation"></iframe>
+    </div>
+
+    <!-- BOTTOM BAR -->
+    <div id="bottomBar">
+        <button class="bottom-btn" onclick="newTab()" title="New Tab">➕</button>
+        <button class="bottom-btn" onclick="reloadTab()" title="Reload">🔄</button>
+        <button class="bottom-btn" onclick="showNotification('Bookmark saved!')" title="Bookmark">⭐</button>
+        <button class="bottom-btn" onclick="sharePage()" title="Share">📤</button>
+    </div>
+
+    <!-- EXTENSIONS PANEL -->
+    <div id="extOverlay" onclick="toggleExtensions()"></div>
+    <div id="extensionsPanel">
+        <h2 style="margin-bottom:16px;color:var(--accent)">🧩 Extensions</h2>
+        <div id="extList"></div>
+        <div style="margin-top:16px;padding:12px;background:var(--bg);border-radius:8px;font-size:11px;color:var(--dim)">
+            <strong>📚 Educational Note:</strong><br>
+            Extensions inject JavaScript into every page.<br>
+            This demonstrates how browser extensions work.
+        </div>
+    </div>
+
+<script>
+// ============================================================
+// BROWSER STATE
+// ============================================================
+let tabs = [
+    { id: 0, url: 'https://www.google.com', title: 'New Tab', iframe: null }
+];
+let activeTab = 0;
+let extensions = [];
+
+// ============================================================
+// EXTENSION SYSTEM
+// ============================================================
+class Extension {
+    constructor(name, version, desc, script, blockFn, defaultOn = true) {
+        this.name = name;
+        this.version = version;
+        this.desc = desc;
+        this.script = script;
+        this.blockFn = blockFn;
+        this.enabled = defaultOn;
+    }
+}
+
+function initExtensions() {
+    extensions = [
+        new Extension(
+            'AdBlock Pro', '1.0',
+            'Blocks ads and trackers on every page',
+            `(() => {
+                const selectors = ['[id*="ad"]', '[class*="ad"]', '[id*="banner"]',
+                    '[class*="sponsor"]', 'iframe[src*="doubleclick"]',
+                    'div[data-ad]', 'ins.adsbygoogle'];
+                const hide = () => selectors.forEach(s =>
+                    document.querySelectorAll(s).forEach(e => {
+                        e.style.display = 'none'; e.style.height = '0px';
+                    }));
+                hide();
+                new MutationObserver(hide).observe(document.body,
+                    { childList: true, subtree: true });
+            })();`,
+            (url) => {
+                const blocked = ['doubleclick.net', 'googlesyndication.com',
+                    'googleadservices.com', 'googletagmanager.com',
+                    'facebook.com/tr', 'analytics.google.com'];
+                return blocked.some(d => url.includes(d));
+            }
+        ),
+        new Extension(
+            'Dark Mode', '1.0',
+            'Applies dark theme to all websites',
+            `(() => {
+                const css = 'html { filter: invert(0.9) hue-rotate(180deg) !important; } ' +
+                    'img, video, canvas { filter: invert(1) hue-rotate(180deg) !important; }';
+                const style = document.createElement('style');
+                style.textContent = css;
+                document.head.appendChild(style);
+            })();`,
+            () => false,
+            false
+        ),
+        new Extension(
+            'Privacy Guard', '1.0',
+            'Blocks browser fingerprinting',
+            `(() => {
+                delete window.navigator.__proto__.webdriver;
+                Object.defineProperty(navigator, 'languages',
+                    { get: () => ['en-US', 'en'] });
+                Object.defineProperty(navigator, 'plugins',
+                    { get: () => [1, 2, 3, 4, 5] });
+                console.log('[PrivacyGuard] Fingerprinting blocked');
+            })();`,
+            () => false
+        ),
+        new Extension(
+            'Script Injector', '1.0',
+            'Injects custom user scripts into pages',
+            `console.log('[ScriptInjector] User scripts active');
+            // Students: add your custom scripts here`,
+            () => false
+        ),
+        new Extension(
+            'No-Cookie Wall', '1.0',
+            'Attempts to auto-dismiss cookie popups',
+            `(() => {
+                setTimeout(() => {
+                    const buttons = document.querySelectorAll('button, a');
+                    buttons.forEach(btn => {
+                        const text = btn.textContent.toLowerCase();
+                        if (text.includes('accept') || text.includes('agree') ||
+                            text.includes('consent') || text.includes('ok')) {
+                            if (btn.offsetParent !== null) btn.click();
+                        }
+                    });
+                }, 1000);
+            })();`,
+            () => false
+        )
+    ];
+    renderExtensions();
+}
+
+function renderExtensions() {
+    const container = document.getElementById('extList');
+    container.innerHTML = extensions.map((ext, i) => `
+        <div class="ext-card">
+            <h3>${ext.name} <span style="font-size:10px;color:var(--dim)">v${ext.version}</span></h3>
+            <p>${ext.desc}</p>
+            <div class="ext-toggle" onclick="toggleExtension(${i})">
+                <div class="toggle-switch ${ext.enabled ? 'on' : ''}"></div>
+                ${ext.enabled ? 'Enabled' : 'Disabled'}
+            </div>
+        </div>
+    `).join('');
+}
+
+function toggleExtension(index) {
+    extensions[index].enabled = !extensions[index].enabled;
+    renderExtensions();
+    showNotification(`${extensions[index].name} ${extensions[index].enabled ? 'ON' : 'OFF'}`);
+    reloadTab();
+}
+
+function getExtensionScripts() {
+    return extensions.filter(e => e.enabled).map(e => e.script).join('\n');
+}
+
+function shouldBlockUrl(url) {
+    return extensions.filter(e => e.enabled).some(e => e.blockFn(url));
+}
+
+// ============================================================
+// TAB MANAGEMENT
+// ============================================================
+function newTab(url = 'https://www.google.com') {
+    const id = tabs.length;
+    tabs.push({ id, url, title: 'Loading...', iframe: null });
+    
+    const iframe = document.createElement('iframe');
+    iframe.id = `frame${id}`;
+    iframe.sandbox = 'allow-same-origin allow-scripts allow-popups allow-forms allow-top-navigation';
+    iframe.className = 'hidden';
+    document.getElementById('contentArea').appendChild(iframe);
+    tabs[id].iframe = iframe;
+    
+    switchTab(id);
+}
+
+function switchTab(id) {
+    activeTab = id;
+    
+    // Update iframes
+    document.querySelectorAll('iframe').forEach(f => f.classList.add('hidden'));
+    const frame = document.getElementById(`frame${id}`);
+    if (frame) frame.classList.remove('hidden');
+    
+    // Update URL bar
+    document.getElementById('urlInput').value = tabs[id].url;
+    
+    // Update tab bar styling
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    const tabEl = document.querySelector(`[data-tab="${id}"]`);
+    if (tabEl) tabEl.classList.add('active');
+    
+    // Load if not loaded
+    if (frame && !frame.src || frame.src === 'about:blank') {
+        loadTabUrl(id);
+    }
+}
+
+function closeTab(id) {
+    if (tabs.length <= 1) return;
+    
+    // Remove iframe
+    const frame = document.getElementById(`frame${id}`);
+    if (frame) frame.remove();
+    
+    // Remove tab
+    tabs = tabs.filter(t => t.id !== id);
+    
+    // Update tab bar
+    renderTabBar();
+    
+    // Switch
+    if (activeTab === id) {
+        switchTab(tabs[tabs.length - 1].id);
+    }
+}
+
+function renderTabBar() {
+    const bar = document.getElementById('tabBar');
+    bar.innerHTML = tabs.map(t => `
+        <div class="tab ${t.id === activeTab ? 'active' : ''}" 
+             data-tab="${t.id}" onclick="switchTab(${t.id})">
+            ${t.title.substring(0, 15) || 'New Tab'}
+            ${tabs.length > 1 ? `<span class="tab-close" onclick="event.stopPropagation();closeTab(${t.id})">×</span>` : ''}
+        </div>
+    `).join('');
+}
+
+function loadTabUrl(id) {
+    const tab = tabs[id];
+    if (!tab) return;
+    
+    let url = tab.url;
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        url = 'https://' + url;
+        tab.url = url;
+    }
+    
+    const frame = document.getElementById(`frame${id}`);
+    if (frame) {
+        document.getElementById('loadingBar').style.width = '30%';
+        frame.src = url;
+        
+        // Inject extensions after load
+        frame.onload = () => {
+            document.getElementById('loadingBar').style.width = '100%';
+            setTimeout(() => {
+                document.getElementById('loadingBar').style.width = '0%';
+            }, 300);
+            
+            try {
+                const scripts = getExtensionScripts();
+                if (scripts) {
+                    frame.contentWindow.eval(scripts);
+                }
+            } catch (e) {
+                // Cross-origin iframes block injection — expected
+                console.log('[Extension] Cannot inject into cross-origin frame');
+            }
+            
+            tab.title = 'Page Loaded';
+            renderTabBar();
+            document.getElementById('urlInput').value = url;
+        };
+    }
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function navigateToUrl() {
+    let url = document.getElementById('urlInput').value.trim();
+    if (!url) return;
+    
+    if (!url.includes('.') && !url.includes('://')) {
+        url = 'https://www.google.com/search?q=' + encodeURIComponent(url);
+    } else if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        url = 'https://' + url;
+    }
+    
+    if (shouldBlockUrl(url)) {
+        showNotification('🚫 Blocked by extension');
+        return;
+    }
+    
+    tabs[activeTab].url = url;
+    loadTabUrl(activeTab);
+    document.getElementById('urlInput').blur();
+}
+
+function goBack() {
+    const frame = document.getElementById(`frame${activeTab}`);
+    if (frame && frame.contentWindow.history.length > 1) {
+        frame.contentWindow.history.back();
+    }
+}
+
+function goForward() {
+    const frame = document.getElementById(`frame${activeTab}`);
+    if (frame) {
+        frame.contentWindow.history.forward();
+    }
+}
+
+function reloadTab() {
+    loadTabUrl(activeTab);
+}
+
+// ============================================================
+// UI
+// ============================================================
+function toggleExtensions() {
+    document.getElementById('extensionsPanel').classList.toggle('open');
+    document.getElementById('extOverlay').classList.toggle('open');
+    document.getElementById('extBtn').classList.toggle('active');
+}
+
+function showNotification(msg) {
+    const el = document.createElement('div');
+    el.className = 'notification';
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2000);
+}
+
+function sharePage() {
+    const url = tabs[activeTab].url;
+    if (navigator.share) {
+        navigator.share({ url });
+    } else {
+        navigator.clipboard.writeText(url).then(() => {
+            showNotification('📋 URL copied!');
+        });
+    }
+}
+
+// ============================================================
+// INIT
+// ============================================================
+document.getElementById('urlInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') navigateToUrl();
+});
+
+initExtensions();
+newTab('https://www.google.com');
+
+// Service Worker for offline/PWA
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('data:text/javascript,' + encodeURIComponent(
+        `self.addEventListener('fetch', e => {});`
+    ));
+}
+</script>
+</body>
+</html>
